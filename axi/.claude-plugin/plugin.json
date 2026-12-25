@@ -1,0 +1,7 @@
+{
+  "name": "axi",
+  "version": "1.0.0",
+  "description": "Installs gh-axi and chrome-devtools-axi in cloud sessions when they are missing, and prints their status at session start.",
+  "author": { "name": "polysius" },
+  "license": "MIT"
+}

@@ -1,0 +1,17 @@
+{
+  "name": "pstack-local",
+  "owner": { "name": "polysius" },
+  "description": "The owner's pstack and axi setup for Claude Code cloud sessions.",
+  "plugins": [
+    {
+      "name": "pstack",
+      "source": "./pstack",
+      "description": "pstack from cursor/plugins, modified: gh-axi, chrome-devtools-axi, Opus 5.5 for decisions, Sonnet 5.5 medium for coding."
+    },
+    {
+      "name": "axi",
+      "source": "./axi",
+      "description": "Installs gh-axi and chrome-devtools-axi in cloud sessions when they are missing, and prints their status at session start."
+    }
+  ]
+}
