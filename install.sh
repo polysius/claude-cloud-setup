@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the owner's Claude Code setup into this machine's user folder:
-#   - the global agent rules (CLAUDE.md), the checker and Explore agents, and
-#     the pstack model rule
+#   - the global agent rules (CLAUDE.md), the checker and Explore agents, the
+#     pstack model rule and the deslop skill
 #   - the pstack and axi plugins from this repository's marketplace
 #   - the gh-axi and chrome-devtools-axi CLIs
 #
@@ -16,7 +16,7 @@
 set -u
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-${HOME:-/root}/.claude}"
 MARKETPLACE="pstack-local"
 PLUGINS="pstack axi"
 AXI_TOOLS="gh-axi chrome-devtools-axi"
@@ -39,44 +39,51 @@ install_claude_md() {
 }
 
 install_home_files() {
-  mkdir -p "$CLAUDE_DIR/agents" "$CLAUDE_DIR/rules" &&
+  mkdir -p "$CLAUDE_DIR/agents" "$CLAUDE_DIR/rules" "$CLAUDE_DIR/skills" &&
     cp "$REPO_DIR"/home/agents/*.md "$CLAUDE_DIR/agents/" &&
     cp "$REPO_DIR"/home/rules/*.md "$CLAUDE_DIR/rules/" &&
+    cp -R "$REPO_DIR"/home/skills/. "$CLAUDE_DIR/skills/" &&
     install_claude_md
 }
 
-# The documented route: add this repository as a marketplace and install the
-# plugins from it, so they load as pstack@pstack-local and axi@pstack-local,
-# the same names as on the owner's machine.
-install_plugins_with_cli() {
+# The documented route: add this repository as a marketplace, so plugins
+# installed from it load as <name>@pstack-local.
+add_marketplace() {
+  command -v claude >/dev/null 2>&1 || return 1
   claude plugin marketplace add "$REPO_DIR" --scope user ||
-    claude plugin marketplace update "$MARKETPLACE" ||
-    return 1
-  local plugin
-  for plugin in $PLUGINS; do
-    claude plugin install "$plugin@$MARKETPLACE" --scope user || return 1
-  done
+    claude plugin marketplace update "$MARKETPLACE"
 }
 
-# Without the claude CLI, copy each plugin into the user skills folder, where
-# Claude Code loads a folder with a plugin manifest as <name>@skills-dir.
-copy_plugins_to_skills_dir() {
-  mkdir -p "$CLAUDE_DIR/skills" || return 1
-  local plugin
-  for plugin in $PLUGINS; do
-    rm -rf "${CLAUDE_DIR:?}/skills/$plugin"
-    cp -R "$REPO_DIR/$plugin" "$CLAUDE_DIR/skills/$plugin" || return 1
-  done
+# The fallback: Claude Code loads a folder in the user skills folder that has a
+# plugin manifest as <name>@skills-dir.
+copy_plugin_to_skills_dir() {
+  local plugin="$1"
+  mkdir -p "$CLAUDE_DIR/skills" &&
+    rm -rf "${CLAUDE_DIR:?}/skills/$plugin" &&
+    cp -R "$REPO_DIR/$plugin" "$CLAUDE_DIR/skills/$plugin"
 }
 
-# Only one route ever runs, so a plugin never loads twice.
+# Each plugin is installed one way only, so it never loads twice.
 install_plugins() {
-  if command -v claude >/dev/null 2>&1; then
-    install_plugins_with_cli
+  local can_use_cli=false
+  if add_marketplace; then
+    can_use_cli=true
   else
-    say "the claude CLI is not on PATH, so the plugins go into $CLAUDE_DIR/skills/"
-    copy_plugins_to_skills_dir
+    say "no claude CLI or marketplace, so the plugins go into $CLAUDE_DIR/skills/"
   fi
+
+  local plugin
+  local all_installed=true
+  for plugin in $PLUGINS; do
+    if [ "$can_use_cli" = true ] && claude plugin install "$plugin@$MARKETPLACE" --scope user; then
+      continue
+    fi
+    if [ "$can_use_cli" = true ]; then
+      say "claude plugin install $plugin failed, so it goes into $CLAUDE_DIR/skills/"
+    fi
+    copy_plugin_to_skills_dir "$plugin" || all_installed=false
+  done
+  [ "$all_installed" = true ]
 }
 
 install_axi_tools() {
@@ -94,7 +101,7 @@ run_step() {
   fi
 }
 
-run_step "agent rules, agents and model rule" install_home_files
+run_step "agent rules, agents, model rule and deslop" install_home_files
 run_step "pstack and axi plugins" install_plugins
 run_step "gh-axi and chrome-devtools-axi" install_axi_tools
 exit 0

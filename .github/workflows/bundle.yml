@@ -1,0 +1,37 @@
+# Publish main as one tarball on the bundle branch. A cloud session's GitHub
+# proxy can refuse a git clone of a repository that is not attached to the
+# session, but files from public repositories stay reachable through
+# raw.githubusercontent.com, so the setup script falls back to this tarball.
+name: Publish bundle
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bundle
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the tarball
+        run: git archive --format=tar.gz --output "$RUNNER_TEMP/claude-cloud-setup.tar.gz" HEAD
+
+      - name: Replace the bundle branch with it
+        run: |
+          git checkout --quiet --orphan bundle
+          git rm -r --quiet --force .
+          cp "$RUNNER_TEMP/claude-cloud-setup.tar.gz" .
+          git add claude-cloud-setup.tar.gz
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet --message "Bundle of main at $GITHUB_SHA"
+          git push --force --quiet origin bundle

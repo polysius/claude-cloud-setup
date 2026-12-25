@@ -1,3 +1,6 @@
 # Keep LF in the working tree everywhere, so shell scripts and hooks run on
 # Windows (Git Bash) and in Linux cloud sessions alike.
 * text=auto eol=lf
+
+# Cloud sessions do not need the workflows, so the bundle leaves them out.
+.github export-ignore

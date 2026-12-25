@@ -13,7 +13,7 @@ These are the owner's global agent rules. The claude-cloud-setup repository inst
 ### Browser automation: `chrome-devtools-axi`
 - Use `chrome-devtools-axi` for browser automation: opening pages, snapshots, screenshots, clicking, filling forms, console and network inspection, Lighthouse and performance traces.
 - Typical flow: `chrome-devtools-axi open <url>`, then `snapshot`, then `click @<uid>` / `fill @<uid> <text>`.
-- It is installed the same way in cloud sessions, where the image ships Chrome for Testing (`CHROME_PATH` is set). If it fails, say so and go on without it.
+- It is installed the same way in cloud sessions, where the image ships Chrome for Testing at `CHROME_PATH`. chrome-devtools-axi does not read `CHROME_PATH`, and Chrome will not start as root without `--no-sandbox`. If it cannot start Chrome, run it with `CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH="$CHROME_PATH"` and `CHROME_DEVTOOLS_AXI_CHROME_ARGS=--no-sandbox`. If it still fails, say so and go on without it.
 
 ### Continuous / long-running work: `gnhf`
 - Use `gnhf` for continuous, iterative or long-running agent work (for example, overnight tasks). It is installed on the owner's machine only, not in cloud sessions.
@@ -40,4 +40,6 @@ Where the session offers the advisor tool, consult the advisor before you commit
 
 ## pstack
 
-pstack is installed as the `pstack` plugin, as on the owner's machine, so its commands keep the `pstack:` prefix, such as `/pstack:reframe`. Its per-role model choices are in `~/.claude/rules/pstack-models.md`.
+pstack is installed as the `pstack` plugin, as on the owner's machine, so its commands keep the `pstack:` prefix, such as `/pstack:reframe`. Its per-role model choices are in `~/.claude/rules/pstack-models.md`. pstack calls `/deslop` before commits; it is installed as a user skill.
+
+A repository can carry its own copy of pstack in `.claude/` and turn this plugin off. There, the repository's CLAUDE.md wins over this section.

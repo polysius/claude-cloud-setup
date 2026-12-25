@@ -1,0 +1,63 @@
+# Run install.sh as root on the Ubuntu release that cloud sessions use, once
+# with the claude CLI on PATH and once without, then start Chrome through
+# chrome-devtools-axi with the settings the axi hook writes.
+name: Test install
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        claude-cli: [present, missing]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the claude CLI before setup
+        if: matrix.claude-cli == 'present'
+        run: sudo npm install -g @anthropic-ai/claude-code
+
+      - name: Run install.sh as root
+        run: sudo -H bash install.sh
+
+      - name: Check the user files and CLIs
+        run: |
+          sudo test -f /root/.claude/CLAUDE.md
+          sudo test -f /root/.claude/agents/checker.md
+          sudo test -f /root/.claude/agents/Explore.md
+          sudo test -f /root/.claude/rules/pstack-models.md
+          sudo test -f /root/.claude/skills/deslop/SKILL.md
+          command -v gh-axi
+          command -v chrome-devtools-axi
+
+      - name: Install the claude CLI after setup, to list the plugins
+        if: matrix.claude-cli == 'missing'
+        run: sudo npm install -g @anthropic-ai/claude-code
+
+      - name: Check that both plugins load
+        run: |
+          if [ "${{ matrix.claude-cli }}" = present ]; then
+            marketplace=pstack-local
+          else
+            marketplace=skills-dir
+          fi
+          sudo -H claude plugin list | tee plugins.txt
+          grep -q "pstack@$marketplace" plugins.txt
+          grep -q "axi@$marketplace" plugins.txt
+          if grep -q "Error:" plugins.txt; then exit 1; fi
+
+      - name: Run the axi hook as a cloud session would, then open a page
+        run: |
+          env_file="$(mktemp)"
+          sudo -H env CLAUDE_CODE_REMOTE=true CLAUDE_ENV_FILE="$env_file" CHROME_PATH=/usr/bin/google-chrome \
+            bash axi/hooks/axi-session-start.sh
+          cat "$env_file"
+          sudo -H bash -c ". '$env_file' && chrome-devtools-axi open https://example.com && chrome-devtools-axi snapshot; chrome-devtools-axi stop" | tee page.txt
+          grep -q "Example Domain" page.txt

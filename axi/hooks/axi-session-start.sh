@@ -23,14 +23,36 @@ all_tools_installed() {
   done
 }
 
-# Put the home-folder prefix on PATH for this script, and for the rest of the
-# session through CLAUDE_ENV_FILE. Safe to repeat: the export line is written once.
-use_user_prefix() {
-  export PATH="$USER_PREFIX/bin:$PATH"
+# Keep an export line for the rest of the session through CLAUDE_ENV_FILE.
+# Safe to repeat: each line is written once.
+persist_export() {
+  local export_line="$1"
   [ -n "$CLAUDE_ENV_FILE" ] || return 0
-  local export_line="export PATH=\"$USER_PREFIX/bin:\$PATH\""
   grep -qxF "$export_line" "$CLAUDE_ENV_FILE" 2>/dev/null || echo "$export_line" >> "$CLAUDE_ENV_FILE"
 }
+
+# Put the home-folder prefix on PATH for this script and the session.
+use_user_prefix() {
+  export PATH="$USER_PREFIX/bin:$PATH"
+  persist_export "export PATH=\"$USER_PREFIX/bin:\$PATH\""
+}
+
+# chrome-devtools-axi ignores CHROME_PATH and looks for Chrome at the default
+# install path, which the cloud image does not use. Chrome also refuses to
+# start as root without --no-sandbox. An environment variable that is already
+# set wins.
+configure_chrome() {
+  if [ -z "$CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH" ] && [ -n "$CHROME_PATH" ]; then
+    export CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH="$CHROME_PATH"
+    persist_export "export CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH=\"$CHROME_PATH\""
+  fi
+  if [ -z "$CHROME_DEVTOOLS_AXI_CHROME_ARGS" ] && [ "$(id -u)" = "0" ]; then
+    export CHROME_DEVTOOLS_AXI_CHROME_ARGS="--no-sandbox"
+    persist_export "export CHROME_DEVTOOLS_AXI_CHROME_ARGS=\"--no-sandbox\""
+  fi
+}
+
+configure_chrome
 
 install_tools() {
   if npm install -g $AXI_TOOLS >/dev/null 2>&1 && all_tools_installed; then
