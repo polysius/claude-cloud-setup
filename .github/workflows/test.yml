@@ -55,9 +55,13 @@ jobs:
 
       - name: Run the axi hook as a cloud session would, then open a page
         run: |
-          env_file="$(mktemp)"
+          # Root owns the file, as in a cloud session. Ubuntu stops root from
+          # writing to another user's file in /tmp.
+          env_file="$(sudo mktemp)"
           sudo -H env CLAUDE_CODE_REMOTE=true CLAUDE_ENV_FILE="$env_file" CHROME_PATH=/usr/bin/google-chrome \
             bash axi/hooks/axi-session-start.sh
-          cat "$env_file"
+          sudo cat "$env_file"
+          sudo grep -q CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH "$env_file"
+          sudo grep -q -- --no-sandbox "$env_file"
           sudo -H bash -c ". '$env_file' && chrome-devtools-axi open https://example.com && chrome-devtools-axi snapshot; chrome-devtools-axi stop" | tee page.txt
           grep -q "Example Domain" page.txt
