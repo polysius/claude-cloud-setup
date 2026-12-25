@@ -21,7 +21,7 @@ Not carried over: the default and advisor model settings, gnhf, the BuildPartner
 
 ## Setting up an environment
 
-At claude.ai/code, open the environment selector and click the settings icon on the environment you use, or add a new one.
+At claude.ai/code, open the environment selector under the message box and click the settings icon on the environment you start sessions in, such as Default. Editing that one means every new session gets this setup. If you add a new environment instead, pick it in the selector; the desktop, mobile and web apps start sessions in the environment the selector shows, and `/remote-env` in a terminal sets it for `claude --cloud`.
 
 1. **Setup script**: paste this.
 
@@ -56,7 +56,7 @@ At claude.ai/code, open the environment selector and click the settings icon on 
 
 3. **Network access**: the default Limited level with Allow package managers checked reaches GitHub and the npm registry, which is all this needs.
 
-Then start new sessions in that environment. You can also ask Claude in a cloud session that uses the environment to make these changes: it proposes them on a card that you accept.
+You can also ask Claude in a cloud session that uses the environment to make these changes: it proposes them on a card that you accept.
 
 The script tries `git clone` first. The cloud's GitHub proxy can refuse that for a repository the session did not attach, so it falls back to a tarball of `main` that a GitHub Action publishes on the `bundle` branch after every push, fetched from raw.githubusercontent.com. The clone has to stay where it is: the plugins load from `/opt/claude-cloud-setup`, not from a copy.
 
@@ -73,6 +73,8 @@ The cloud docs confirm that a `~/.claude/CLAUDE.md` written by a setup script lo
 - Run `/context` and look for `/root/.claude/CLAUDE.md` under memory files.
 - Run `/pstack:reframe` with any short description.
 - Ask Claude to run `claude plugin list`, `ls ~/.claude/agents ~/.claude/skills` and `chrome-devtools-axi open https://registry.npmjs.org/gh-axi`. Under Limited access other sites may be blocked, so use a host on the allowlist.
+
+Not tested anywhere: a cloud proxy that needs a login or replaces TLS certificates. Chrome takes no login in `--proxy-server` and needs to trust such a certificate. If `localhost` pages open but outside pages do not, the proxy is the cause.
 
 Expect little from `gh-axi` there: the proxy rejects its pull request, issue and dashboard commands because they use GraphQL, and REST calls work only for repositories attached to the session.
 
