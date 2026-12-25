@@ -3,7 +3,7 @@
 #   - the global agent rules (CLAUDE.md), the checker and Explore agents, the
 #     pstack model rule and the deslop skill
 #   - the pstack and axi plugins from this repository's marketplace
-#   - the gh-axi and chrome-devtools-axi CLIs
+#   - the gh-axi and chrome-devtools-axi CLIs, and chrome-devtools-mcp
 #
 # A cloud environment's setup script runs this before Claude Code starts (see
 # README.md). Each step runs on its own, so one failure does not stop the
@@ -19,7 +19,10 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-${HOME:-/root}/.claude}"
 MARKETPLACE="pstack-local"
 PLUGINS="pstack axi"
-AXI_TOOLS="gh-axi chrome-devtools-axi"
+# chrome-devtools-axi starts chrome-devtools-mcp without the proxy settings,
+# so it could not download it with npx in a cloud session. Installed
+# globally, it is on PATH, where chrome-devtools-axi looks first.
+NPM_PACKAGES="gh-axi chrome-devtools-axi chrome-devtools-mcp"
 
 # First line of the CLAUDE.md this repository ships. A CLAUDE.md without it
 # was written by someone else and is left alone.
@@ -86,9 +89,9 @@ install_plugins() {
   [ "$all_installed" = true ]
 }
 
-install_axi_tools() {
-  # shellcheck disable=SC2086 # AXI_TOOLS is a list of package names
-  npm install -g --no-fund --no-audit --loglevel=error $AXI_TOOLS
+install_npm_packages() {
+  # shellcheck disable=SC2086 # NPM_PACKAGES is a list of package names
+  npm install -g --no-fund --no-audit --loglevel=error $NPM_PACKAGES
 }
 
 run_step() {
@@ -103,5 +106,5 @@ run_step() {
 
 run_step "agent rules, agents, model rule and deslop" install_home_files
 run_step "pstack and axi plugins" install_plugins
-run_step "gh-axi and chrome-devtools-axi" install_axi_tools
+run_step "gh-axi, chrome-devtools-axi and chrome-devtools-mcp" install_npm_packages
 exit 0

@@ -2,7 +2,7 @@
 # SessionStart hook of the axi plugin: make sure cloud sessions have the
 # gh-axi and chrome-devtools-axi CLIs that local machines get from
 # agent-toolkit, then print each tool's status the way the local user-level
-# hooks do. install.sh normally installs both while the cloud environment is
+# hooks do. install.sh normally installs them while the cloud environment is
 # set up; this hook covers an install that failed or was skipped.
 #
 # Local sessions already have both tools and their own hooks, so this script
@@ -12,13 +12,20 @@ if [ "$CLAUDE_CODE_REMOTE" != "true" ]; then
   exit 0
 fi
 
+# The tools whose status the local hooks print.
 AXI_TOOLS="gh-axi chrome-devtools-axi"
+
+# chrome-devtools-axi starts chrome-devtools-mcp with a reduced environment
+# that has no proxy settings, so it cannot download it with npx in a cloud
+# session. A global install puts it on PATH, where chrome-devtools-axi looks
+# first.
+NPM_PACKAGES="gh-axi chrome-devtools-axi chrome-devtools-mcp"
 
 # Used only when the default global npm prefix is not writable.
 USER_PREFIX="$HOME/.npm-global"
 
 all_tools_installed() {
-  for tool in $AXI_TOOLS; do
+  for tool in $NPM_PACKAGES; do
     command -v "$tool" >/dev/null 2>&1 || return 1
   done
 }
@@ -38,27 +45,37 @@ use_user_prefix() {
 }
 
 # chrome-devtools-axi ignores CHROME_PATH and looks for Chrome at the default
-# install path, which the cloud image does not use. Chrome also refuses to
-# start as root without --no-sandbox. An environment variable that is already
-# set wins.
+# install path, which the cloud image does not use. Chrome refuses to start as
+# root without --no-sandbox. It also starts without the session's proxy
+# variables, so it gets the proxy as a flag. Values already set are kept.
 configure_chrome() {
   if [ -z "$CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH" ] && [ -n "$CHROME_PATH" ]; then
     export CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH="$CHROME_PATH"
     persist_export "export CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH=\"$CHROME_PATH\""
   fi
-  if [ -z "$CHROME_DEVTOOLS_AXI_CHROME_ARGS" ] && [ "$(id -u)" = "0" ]; then
-    export CHROME_DEVTOOLS_AXI_CHROME_ARGS="--no-sandbox"
-    persist_export "export CHROME_DEVTOOLS_AXI_CHROME_ARGS=\"--no-sandbox\""
+
+  local args="$CHROME_DEVTOOLS_AXI_CHROME_ARGS"
+  local proxy="${HTTPS_PROXY:-$https_proxy}"
+  if [ "$(id -u)" = "0" ] && [[ "$args" != *--no-sandbox* ]]; then
+    args="$args --no-sandbox"
+  fi
+  if [ -n "$proxy" ] && [[ "$args" != *--proxy-server* ]]; then
+    args="$args --proxy-server=$proxy"
+  fi
+  args="${args# }"
+  if [ "$args" != "$CHROME_DEVTOOLS_AXI_CHROME_ARGS" ]; then
+    export CHROME_DEVTOOLS_AXI_CHROME_ARGS="$args"
+    persist_export "export CHROME_DEVTOOLS_AXI_CHROME_ARGS=\"$args\""
   fi
 }
 
 configure_chrome
 
 install_tools() {
-  if npm install -g $AXI_TOOLS >/dev/null 2>&1 && all_tools_installed; then
+  if npm install -g $NPM_PACKAGES >/dev/null 2>&1 && all_tools_installed; then
     return 0
   fi
-  npm install -g --prefix "$USER_PREFIX" $AXI_TOOLS >/dev/null 2>&1 || return 1
+  npm install -g --prefix "$USER_PREFIX" $NPM_PACKAGES >/dev/null 2>&1 || return 1
   use_user_prefix
   all_tools_installed
 }
@@ -71,7 +88,7 @@ fi
 
 if ! all_tools_installed; then
   if ! install_tools; then
-    echo "axi tools: install failed, so this session has no gh-axi or chrome-devtools-axi. Use gh, git and the session's own tools."
+    echo "axi tools: install failed, so this session may lack gh-axi or chrome-devtools-axi. Use gh, git and the session's own tools."
     exit 0
   fi
 fi

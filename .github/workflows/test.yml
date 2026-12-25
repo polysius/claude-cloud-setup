@@ -1,6 +1,6 @@
 # Run install.sh as root on the Ubuntu release that cloud sessions use, once
 # with the claude CLI on PATH and once without, then start Chrome through
-# chrome-devtools-axi with the settings the axi hook writes.
+# chrome-devtools-axi with the settings the axi hook writes, through a proxy.
 name: Test install
 
 on:
@@ -36,6 +36,7 @@ jobs:
           sudo test -f /root/.claude/skills/deslop/SKILL.md
           command -v gh-axi
           command -v chrome-devtools-axi
+          command -v chrome-devtools-mcp
 
       - name: Install the claude CLI after setup, to list the plugins
         if: matrix.claude-cli == 'missing'
@@ -49,9 +50,19 @@ jobs:
             marketplace=skills-dir
           fi
           sudo -H claude plugin list | tee plugins.txt
-          grep -q "pstack@$marketplace" plugins.txt
-          grep -q "axi@$marketplace" plugins.txt
-          if grep -q "Error:" plugins.txt; then exit 1; fi
+          for plugin in pstack axi; do
+            status="$(awk -v id="$plugin@$marketplace" 'index($0, id) {found = 1; next} found && /Status:/ {print; exit}' plugins.txt)"
+            echo "$plugin@$marketplace: $status"
+            case "$status" in
+              *"✔ enabled"* | *"✔ loaded"*) ;;
+              *) exit 1 ;;
+            esac
+          done
+
+      - name: Start a local proxy, as cloud sessions reach the web through one
+        run: |
+          sudo apt-get install -y -qq tinyproxy
+          sudo systemctl restart tinyproxy
 
       - name: Run the axi hook as a cloud session would, then open a page
         run: |
@@ -59,9 +70,13 @@ jobs:
           # writing to another user's file in /tmp.
           env_file="$(sudo mktemp)"
           sudo -H env CLAUDE_CODE_REMOTE=true CLAUDE_ENV_FILE="$env_file" CHROME_PATH=/usr/bin/google-chrome \
-            bash axi/hooks/axi-session-start.sh
+            HTTPS_PROXY=http://127.0.0.1:8888 bash axi/hooks/axi-session-start.sh
           sudo cat "$env_file"
           sudo grep -q CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH "$env_file"
           sudo grep -q -- --no-sandbox "$env_file"
+          sudo grep -q -- --proxy-server=http://127.0.0.1:8888 "$env_file"
           sudo -H bash -c ". '$env_file' && chrome-devtools-axi open https://example.com && chrome-devtools-axi snapshot; chrome-devtools-axi stop" | tee page.txt
           grep -q "Example Domain" page.txt
+
+      - name: Check that Chrome went through the proxy
+        run: sudo grep -i "example.com" /var/log/tinyproxy/tinyproxy.log
